@@ -1,0 +1,33 @@
+ucminf_control <- function(
+    trace: Numeric = 0,
+    grtol: Numeric = 1e-6,
+    xtol: Numeric = 1e-12,
+    stepmax: Numeric = 1,
+    maxeval: Numeric = 500L,
+    grad: Character = "forward",
+    gradstep: Numeric = c(1e-6, 1e-8),
+    invhessian.lt: Any = NULL
+) Any { NULL }
+
+ucminf <- function(
+    par: Numeric!na,
+    fn: Any = NULL,
+    gr: Any = NULL,
+    ...,
+    fdfun: Any = NULL,
+    control: Any = list(),
+    hessian: Numeric = 0
+) Any { NULL }
+
+ucminf_xptr <- function(
+    par: Numeric!na,
+    xptr: Any,
+    control: Any = list(),
+    hessian: Numeric = 0
+) Any { NULL }
+
+make_rosenbrock_nd_xptr <- function(n: Numeric!na) Any { NULL }
+
+make_ecodemo_sdm_xptr <- function(X: Any, y: Numeric!na, l2: Numeric = 1e-3) Any { NULL }
+
+print.ucminf <- function(x: Any, digits: Numeric = 4, ...) Any { NULL }

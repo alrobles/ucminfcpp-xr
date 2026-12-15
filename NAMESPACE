@@ -1,0 +1,8 @@
+useDynLib(ucminfcpp.xr, .registration = TRUE)
+importFrom(Rcpp, evalCpp)
+export(ucminf)
+export(ucminf_control)
+export(ucminf_xptr)
+export(make_rosenbrock_nd_xptr)
+export(make_ecodemo_sdm_xptr)
+S3method(print, ucminf)

@@ -1,0 +1,4 @@
+[project]
+name = "ucminfcpp.xr"
+version = "0.1.0"
+r_version = "4.3.3"

@@ -1,0 +1,32 @@
+ucminf_xptr <- function(
+    par: Numeric!na,
+    xptr: Any,
+    control: Any = list(),
+    hessian: Numeric = 0
+) {
+    con <- if (inherits(control, "ucminf_control")) {
+        control
+    } else {
+        do.call(ucminf_control, control)
+    }
+
+    ctrl <- list(
+        grtol = con$grtol,
+        xtol = con$xtol,
+        stepmax = con$stepmax,
+        maxeval = as.integer(con$maxeval),
+        invhessian_lt = con$invhessian.lt
+    )
+
+    res <- .Call(C_ucminfcpp_xr_xptr, as.double(par), xptr, ctrl)
+    nm <- names(par)
+    .ucminf_postprocess(res, par, nm, hessian, trace = 0L)
+}
+
+make_rosenbrock_nd_xptr <- function(n: Numeric!na) {
+    .Call(C_ucminfcpp_xr_make_rosenbrock_nd, as.integer(n))
+}
+
+make_ecodemo_sdm_xptr <- function(X: Any, y: Numeric!na, l2: Numeric = 1e-3) {
+    .Call(C_ucminfcpp_xr_make_ecodemo_sdm, X, as.double(y), as.double(l2))
+}

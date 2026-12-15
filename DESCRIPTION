@@ -1,0 +1,13 @@
+Package: ucminfcpp.xr
+Type: Package
+Title: General-Purpose Unconstrained Non-Linear Optimization (C++17 for xr)
+Version: 0.1.0
+Authors@R: person("Angel L.", "Robles", email = "arobles@ku.edu", role = c("aut", "cre"))
+Description: C++17 UCMINF quasi-Newton BFGS nonlinear optimizer packaged for the
+    Extended R (xr) toolchain with typed .xr sources, .d.xr stubs, and compiled
+    XPtr benchmark objectives.
+License: GPL (>= 3)
+Encoding: UTF-8
+Imports: Rcpp
+LinkingTo: Rcpp
+NeedsCompilation: yes

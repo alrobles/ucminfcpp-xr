@@ -1,0 +1,182 @@
+ucminf_control <- function(
+    trace: Numeric = 0,
+    grtol: Numeric = 1e-6,
+    xtol: Numeric = 1e-12,
+    stepmax: Numeric = 1,
+    maxeval: Numeric = 500L,
+    grad: Character = "forward",
+    gradstep: Numeric = c(1e-6, 1e-8),
+    invhessian.lt: Any = NULL
+) {
+    stopifnot(length(gradstep) == 2L, maxeval > 0L, grtol > 0, xtol > 0, stepmax > 0)
+    stopifnot(grad %in% c("forward", "central"))
+    structure(
+        list(
+            trace = as.integer(trace),
+            grtol = as.double(grtol),
+            xtol = as.double(xtol),
+            stepmax = as.double(stepmax),
+            maxeval = as.integer(maxeval),
+            grad = grad,
+            gradstep = as.double(gradstep),
+            invhessian.lt = invhessian.lt
+        ),
+        class = "ucminf_control"
+    )
+}
+
+ucminf <- function(
+    par: Numeric!na,
+    fn: Any = NULL,
+    gr: Any = NULL,
+    ...,
+    fdfun: Any = NULL,
+    control: Any = list(),
+    hessian: Numeric = 0
+) {
+    con <- list()
+    if (inherits(control, "ucminf_control")) {
+        con <- control
+    } else {
+        con <- list(
+            trace = 0L,
+            grtol = 1e-6,
+            xtol = 1e-12,
+            stepmax = 1,
+            maxeval = 500L,
+            grad = "forward",
+            gradstep = c(1e-6, 1e-8),
+            invhessian.lt = NULL
+        )
+        unknown <- setdiff(names(control), names(con))
+        if (length(unknown) > 0L) {
+            stop("Unknown control parameters: ", paste(unknown, collapse = ", "))
+        }
+        con[names(control)] <- control
+        stopifnot(length(con$gradstep) == 2L)
+        stopifnot(con$grad %in% c("forward", "central"))
+    }
+
+    nm <- names(par)
+
+    if (!is.null(fdfun)) {
+        ctrl_fdf <- list(
+            grtol = as.double(con$grtol),
+            xtol = as.double(con$xtol),
+            stepmax = as.double(con$stepmax),
+            maxeval = as.integer(con$maxeval),
+            invhessian_lt = con$invhessian.lt
+        )
+        res <- .Call(C_ucminfcpp_xr_fdf, as.double(par), fdfun, ctrl_fdf)
+        return(.ucminf_postprocess(res, par, nm, hessian, con$trace))
+    }
+
+    if (is.null(fn)) {
+        stop("fn must be supplied when fdfun is NULL")
+    }
+
+    fn_wrapped <- fn
+    gr_wrapped <- gr
+    if (...length() > 0L) {
+        fn_wrapped <- function(x) fn(x, ...)
+        gr_wrapped <- if (!is.null(gr)) function(x) gr(x, ...) else NULL
+    }
+
+    has_gr <- !is.null(gr_wrapped)
+    grad_type <- if (has_gr) 0L else if (con$grad == "forward") 1L else 2L
+
+    ctrl <- list(
+        grtol = as.double(con$grtol),
+        xtol = as.double(con$xtol),
+        stepmax = as.double(con$stepmax),
+        maxeval = as.integer(con$maxeval),
+        grad_type = as.integer(grad_type),
+        gradstep = as.double(con$gradstep),
+        invhessian_lt = con$invhessian.lt
+    )
+
+    res <- .Call(
+        C_ucminfcpp_xr_fn,
+        as.double(par),
+        fn_wrapped,
+        if (has_gr) gr_wrapped else fn_wrapped,
+        has_gr,
+        ctrl
+    )
+    .ucminf_postprocess(res, par, nm, hessian, con$trace)
+}
+
+.ucminf_postprocess <- function(res: Any, par: Numeric!na, nm: Any, hessian: Numeric, trace: Numeric) {
+    icontr <- res$convergence
+    msg <- switch(as.character(icontr),
+        `1` = "Stopped by small gradient (grtol).",
+        `2` = "Stopped by small step (xtol).",
+        `3` = "Stopped by function evaluation limit (maxeval).",
+        `4` = "Stopped by zero step from line search.",
+        `-2` = "Computation did not start: length(par) = 0.",
+        `-4` = "Computation did not start: stepmax is too small.",
+        `-5` = "Computation did not start: grtol or xtol <= 0.",
+        `-6` = "Computation did not start: maxeval <= 0.",
+        `-7` = "Computation did not start: given inverse Hessian not pos. definite.",
+        `-8` = "Computation did not start: workspace too small.",
+        "Unknown convergence code."
+    )
+
+    sol <- res$par
+    if (!is.null(nm)) names(sol) <- nm
+
+    ans <- list(
+        par = sol,
+        value = res$value,
+        convergence = icontr,
+        message = msg
+    )
+
+    if (icontr > 0L) {
+        n <- length(par)
+        ilt <- res$invhessian_lt
+
+        if (isTRUE(hessian) || hessian >= 2) {
+            COV <- matrix(0, n, n)
+            lt_idx <- lower.tri(COV, diag = TRUE)
+            COV[lt_idx] <- ilt
+            COV <- t(COV) + COV - diag(diag(COV))
+            ans$invhessian <- COV
+            if (!is.null(nm)) {
+                rownames(ans$invhessian) <- colnames(ans$invhessian) <- nm
+            }
+        }
+        if (hessian == 3) {
+            ans$hessian <- solve(ans$invhessian)
+        }
+
+        ans$invhessian.lt <- ilt
+        ans$info <- c(
+            maxgradient = res$maxgradient,
+            laststep = res$laststep,
+            stepmax = res$stepmax,
+            neval = as.double(res$neval)
+        )
+    }
+
+    if (trace > 0) {
+        cat(paste(ans$message, "\n"))
+        if (!is.null(ans$info)) print(ans$info)
+    }
+
+    class(ans) <- "ucminf"
+    ans
+}
+
+print.ucminf <- function(x: Any, digits: Numeric = max(3L, getOption("digits") - 3L), ...) {
+    cat("ucminf result\n")
+    cat("  Converged:", x$message, "\n")
+    cat("  Minimum value:", format(x$value, digits = digits), "\n")
+    cat("  Minimizer:\n")
+    print(x$par, digits = digits)
+    if (!is.null(x$info)) {
+        cat("  Evaluations:", x$info["neval"], "\n")
+        cat("  Max |gradient|:", format(x$info["maxgradient"], digits = digits), "\n")
+    }
+    invisible(x)
+}
